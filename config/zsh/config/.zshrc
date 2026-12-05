@@ -5,7 +5,7 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
-export PATH="$HOME/.local/xPacks/@xpack-dev-tools/riscv-none-elf-gcc/15.2.0-1.1/.content/bin:$PATH"
+export PATH="/opt/riscv/bin:$PATH"
 export PATH="$HOME/.local/opt/oss-cad-suite/current/bin:$PATH"
 export PATH="$HOME/.local/opt/verible/current/bin:$PATH"
 export PATH="$HOME/.local/opt/sail-riscv/current/bin:$PATH"
@@ -68,16 +68,16 @@ zstyle ':completion:*:*:kill:*:processes' list-colors '=(#b) #([0-9]#)*=0=01;31'
 zstyle ':completion:*:kill:*' command 'ps -u $USER -o pid,%cpu,tty,cputime,cmd'
 
 # eza
-alias ls='eza --icons'
-alias l='eza -l --icons --group-directories-first'
-alias la='eza -a --icons --group-directories-first'
-alias ll='eza -lah --icons --group-directories-first'
-alias tree='eza --tree --icons --group-directories-first'
+if (( $+commands[eza] )); then
+  alias ls='eza --icons'
+  alias l='eza -l --icons --group-directories-first'
+  alias la='eza -la --icons --group-directories-first'
+  alias ll='eza -lah --icons --group-directories-first'
+  alias tree='eza --tree --icons --group-directories-first'
+fi
 
 # To customize prompt, run `p10k configure` or edit ~/.config/zsh/.p10k.zsh.
 [[ ! -f ~/.config/zsh/.p10k.zsh ]] || source ~/.config/zsh/.p10k.zsh
 
 # Finalize Powerlevel10k instant prompt
 (( ! ${+functions[p10k]} )) || p10k finalize
-
-eval "$($HOME/.local/bin/mise activate zsh)"

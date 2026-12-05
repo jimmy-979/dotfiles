@@ -1,6 +1,9 @@
 import json
+import os
 import re
 import shutil
+import subprocess
+import sys
 import sys
 import tarfile
 import time
@@ -207,6 +210,117 @@ def find_archive_root(
             return directories[0]
 
     return version_root
+
+
+def extract_archive(
+    package_name: str,
+    archive_path: Path,
+    destination: Path,
+) -> None:
+    try:
+        root = destination.resolve()
+
+        if archive_path.name.lower().endswith(".zip"):
+            with zipfile.ZipFile(archive_path, "r") as archive:
+                for member in archive.infolist():
+                    target = (destination / member.filename).resolve()
+                    if target != root and root not in target.parents:
+                        raise RuntimeError(
+                            f"{package_name}: archive contains unsafe path: "
+                            f"{member.filename!r}"
+                        )
+                archive.extractall(destination)
+        else:
+            with tarfile.open(archive_path, "r:*") as archive:
+                for member in archive.getmembers():
+                    target = (destination / member.name).resolve()
+                    if target != root and root not in target.parents:
+                        raise RuntimeError(
+                            f"{package_name}: archive contains unsafe path: "
+                            f"{member.name!r}"
+                        )
+                archive.extractall(destination, filter="data")
+    except (tarfile.TarError, zipfile.BadZipFile, OSError) as exc:
+        raise RuntimeError(
+            f"{package_name}: failed to extract {archive_path.name}: {exc}"
+        ) from exc
+
+
+def install_font(
+    package_name: str,
+    config: dict,
+) -> None:
+    repo = config.get("repo")
+    asset_pattern = config.get("asset")
+
+    if not isinstance(repo, str) or not repo:
+        raise RuntimeError(f"{package_name}: repo must be a non-empty string")
+    if not isinstance(asset_pattern, str) or not asset_pattern:
+        raise RuntimeError(f"{package_name}: asset must be a non-empty string")
+
+    destination_value = config.get("destination", "~/.local/share/fonts")
+    if not isinstance(destination_value, str) or not destination_value:
+        raise RuntimeError(f"{package_name}: destination must be a non-empty string")
+    destination = Path(os.path.expandvars(destination_value)).expanduser()
+
+    release = get_release(package_name, repo, config)
+    tag = release.get("tag_name")
+    if not tag:
+        raise RuntimeError(f"{package_name}: GitHub release has no tag_name")
+
+    asset = find_asset(release, asset_pattern)
+    asset_name = asset["name"]
+    download_url = asset["browser_download_url"]
+
+    if not asset_name.lower().endswith((".zip", ".tar.gz", ".tgz", ".tar", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst")):
+        raise RuntimeError(f"{package_name}: unsupported font archive format: {asset_name}")
+
+    package_root = LOCAL_OPT / package_name
+    version_root = package_root / tag
+    archive_path = version_root / asset_name
+    extracted_root = version_root / "extracted"
+
+    package_root.mkdir(parents=True, exist_ok=True)
+    version_root.mkdir(parents=True, exist_ok=True)
+
+    if not archive_path.exists():
+        download_file(download_url, archive_path)
+
+    font_suffixes = (".ttf", ".otf", ".woff", ".woff2")
+    font_files = [
+        path
+        for path in extracted_root.rglob("*")
+        if path.is_file() and path.suffix.lower() in font_suffixes
+    ]
+
+    if not font_files:
+        extracted_root.mkdir(parents=True, exist_ok=True)
+        pkg_print(f"Extracting {asset_name}", color=Colors.YELLOW)
+        extract_archive(package_name, archive_path, extracted_root)
+        font_files = [
+            path
+            for path in extracted_root.rglob("*")
+            if path.is_file() and path.suffix.lower() in font_suffixes
+        ]
+
+    if not font_files:
+        raise RuntimeError(f"{package_name}: no font files found after extraction")
+
+    destination.mkdir(parents=True, exist_ok=True)
+    for font_file in font_files:
+        shutil.copy2(font_file, destination / font_file.name)
+
+    current_link = package_root / "current"
+    replace_symlink(current_link, version_root)
+
+    if shutil.which("fc-cache"):
+        subprocess.run(["fc-cache", "-f", str(destination)], check=False)
+
+    pkg_print(
+        f"Installed {package_name} {tag} ({len(font_files)} font files)",
+        color=Colors.GREEN,
+        bold=True,
+    )
 
 
 def replace_symlink(
@@ -547,32 +661,11 @@ def install_archive(
             color=Colors.YELLOW,
         )
 
-        try:
-            with tarfile.open(
-                archive_path,
-                "r:*",
-            ) as archive:
-                root = version_root.resolve()
-
-                # Protect against paths such as ../../somewhere/file.
-                for member in archive.getmembers():
-                    target = (version_root / member.name).resolve()
-
-                    if target != root and root not in target.parents:
-                        raise RuntimeError(
-                            f"{package_name}: archive contains "
-                            f"unsafe path: {member.name!r}"
-                        )
-
-                    archive.extractall(
-                        version_root,
-                        filter="data",
-                    )
-
-        except (tarfile.TarError, OSError) as exc:
-            raise RuntimeError(
-                f"{package_name}: failed to extract {asset_name}: {exc}"
-            ) from exc
+        extract_archive(
+            package_name,
+            archive_path,
+            version_root,
+        )
 
         # Recalculate after extraction because the archive may have introduced
         # a top-level directory.

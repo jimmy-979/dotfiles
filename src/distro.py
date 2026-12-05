@@ -15,8 +15,6 @@ def detect_distro() -> str:
     distro = values.get("ID")
     if distro in {"debian", "ubuntu"}:
         return "debian"
-    if distro == "arch":
-        return "arch"
     raise RuntimeError(f"Unsupported Linux distribution: {distro}")
 
 

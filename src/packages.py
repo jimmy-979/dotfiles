@@ -114,14 +114,6 @@ def install_package(package_name: str, package: dict, distro: str, arch: str) ->
         from providers import apt
 
         apt.install(config)
-    elif provider == "pacman":
-        from providers import pacman
-
-        pacman.install(config)
-    elif provider == "aur":
-        from providers import aur
-
-        aur.install(config)
     elif provider == "github":
         from providers import github
 
@@ -130,6 +122,8 @@ def install_package(package_name: str, package: dict, distro: str, arch: str) ->
             github.install_appimage(package_name, package["command"], config, arch)
         elif typ == "archive":
             github.install_archive(package_name, config, arch)
+        elif typ == "font":
+            github.install_font(package_name, config)
         else:
             raise RuntimeError(f"{package_name}: unsupported GitHub type {typ!r}")
     else:
@@ -137,7 +131,7 @@ def install_package(package_name: str, package: dict, distro: str, arch: str) ->
 
 
 def check_packages(packages: dict, distro: str) -> bool:
-    from providers import apt, github, pacman
+    from providers import apt, github
 
     success = True
     pkg_print()
@@ -149,6 +143,41 @@ def check_packages(packages: dict, distro: str) -> bool:
         command = package.get("command")
         config = package.get(distro, {})
         provider = config.get("provider")
+        if provider == "github" and config.get("type") == "font":
+            destination_value = config.get("destination", "~/.local/share/fonts")
+            destination = Path(os.path.expandvars(destination_value)).expanduser()
+            font_suffixes = (".ttf", ".otf", ".woff", ".woff2")
+            font_files = [
+                path
+                for path in destination.rglob("*")
+                if path.is_file() and path.suffix.lower() in font_suffixes
+            ] if destination.is_dir() else []
+            try:
+                installed_version = github.installed_version(name)
+                available_version = github.release_version(config["repo"])
+            except Exception as exc:
+                pkg_print(f"{name}: version check failed: {exc}", color=Colors.YELLOW)
+                installed_version = github.installed_version(name)
+                available_version = None
+            if not font_files:
+                pkg_print(
+                    f"{name:<20} {'not installed':<24} {'-':<24} [MISSING]",
+                    color=Colors.RED,
+                )
+                success = False
+                continue
+            update = bool(
+                installed_version
+                and available_version
+                and versions_differ(installed_version, available_version)
+            )
+            status = "[UPDATE]" if update else "[ OK ]"
+            color = Colors.YELLOW if update else Colors.GREEN
+            pkg_print(
+                f"{name:<20} {(installed_version or 'unknown'):<24} {(available_version or 'unknown'):<24} {status}",
+                color=color,
+            )
+            continue
         if command:
             if not command_exists(command):
                 pkg_print(
@@ -166,10 +195,6 @@ def check_packages(packages: dict, distro: str) -> bool:
                     names = package_names(config)
                     if len(names) == 1:
                         installed_version, available_version = apt.check(names[0])
-                elif provider in {"pacman", "aur"}:
-                    names = package_names(config)
-                    if len(names) == 1:
-                        installed_version, available_version = pacman.check(names[0])
                 if installed_version is None:
                     installed_version = command_version(command)
             except Exception as exc:
@@ -198,8 +223,6 @@ def check_packages(packages: dict, distro: str) -> bool:
             try:
                 if provider == "apt":
                     installed_version, available_version = apt.check(package_name)
-                elif provider in {"pacman", "aur"}:
-                    installed_version, available_version = pacman.check(package_name)
                 else:
                     raise RuntimeError(f"unsupported provider {provider!r}")
             except Exception as exc:
