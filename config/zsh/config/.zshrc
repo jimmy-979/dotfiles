@@ -5,7 +5,7 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
-export PATH="/opt/riscv/bin:$PATH"
+export PATH="$HOME/.local/opt/riscv/bin:$PATH"
 export PATH="$HOME/.local/opt/oss-cad-suite/current/bin:$PATH"
 export PATH="$HOME/.local/opt/verible/current/bin:$PATH"
 export PATH="$HOME/.local/opt/sail-riscv/current/bin:$PATH"
