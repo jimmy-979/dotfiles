@@ -6,10 +6,13 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
 fi
 
 export PATH="$HOME/.local/opt/riscv/bin:$PATH"
+export PATH="$HOME/.local/opt/AMD/2026.2/Vivado/bin:$PATH"
 export PATH="$HOME/.local/opt/oss-cad-suite/current/bin:$PATH"
 export PATH="$HOME/.local/opt/verible/current/bin:$PATH"
 export PATH="$HOME/.local/opt/sail-riscv/current/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
+
+export XILINXD_LICENSE_FILE="$HOME/.Xilinx/Xilinx.lic"
 
 # ohmyzsh python plugin settings
 PYTHON_AUTO_VRUN=true
